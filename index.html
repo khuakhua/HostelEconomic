@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Economy Class Hostel (經濟艙青年旅館) - Smart Web PMS & BI Console</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-box">✈️</div>
+      <div>
+        <h1>ECONOMY CLASS HOSTEL <span class="zh-sub">經濟艙青年旅館</span></h1>
+        <p>Hệ Thống Quản Lý Lưu Trú Thông Minh 3 Tầng • Quét Mã Vạch • Đối Soát Chống Thất Thoát</p>
+      </div>
+    </div>
+
+    <div class="header-controls">
+      <div class="scanner-group">
+        <input type="text" id="barcodeInput" placeholder="Quét/Nhập mã giường (VD: P201-B01, P304-B05)..." autocomplete="off">
+        <button class="btn btn-primary" onclick="handleBarcodeScan()">🔍 Quét Mã</button>
+      </div>
+      <button class="btn btn-outline" onclick="window.print()">🖨️ In Sơ Đồ A4</button>
+      <button class="btn btn-outline" onclick="openSettingsModal()">⚙️ Kết Nối Google Sheets</button>
+    </div>
+  </header>
+
+  <nav class="nav-tabs">
+    <button class="tab-btn active" onclick="switchTab('tab-map', this)">🛫 Sơ Đồ Máy Bay (Room Map)</button>
+    <button class="tab-btn" onclick="switchTab('tab-ledger', this)">📋 Nhật Ký Check-in & Doanh Thu</button>
+    <button class="tab-btn" onclick="switchTab('tab-shift', this)">💰 Chốt Ca 4 Phút & Két Drop-Box</button>
+    <button class="tab-btn" onclick="switchTab('tab-audit', this)">🚨 Kiểm Toán Mù 12:00 (Blind Audit)</button>
+    <button class="tab-btn" onclick="switchTab('tab-sop', this)">📖 Sổ Tay SOP & Khóa Quyền Lợi</button>
+  </nav>
+
+  <main class="container">
+    <!-- KPI SUMMARY BAR -->
+    <section class="kpi-grid">
+      <div class="kpi-card vacant">
+        <span class="kpi-label">🟢 Giường Trống / 空床 / Vacant</span>
+        <strong class="kpi-val" id="kpiVacant">0</strong>
+      </div>
+      <div class="kpi-card occupied">
+        <span class="kpi-label">🔴 Đang Ở / 入住 / Occupied</span>
+        <strong class="kpi-val" id="kpiOccupied">0</strong>
+      </div>
+      <div class="kpi-card dirty">
+        <span class="kpi-label">🟡 Cần Dọn / 待清潔 / Dirty</span>
+        <strong class="kpi-val" id="kpiDirty">0</strong>
+      </div>
+      <div class="kpi-card maint">
+        <span class="kpi-label">🔧 Bảo Trì / 維修 / Maintenance</span>
+        <strong class="kpi-val" id="kpiMaint">0</strong>
+      </div>
+      <div class="kpi-card cash">
+        <span class="kpi-label">💵 Tiền Mặt Trong Ca (TWD)</span>
+        <strong class="kpi-val" id="kpiCash">0</strong>
+      </div>
+    </section>
+
+    <!-- TAB 1: INTERACTIVE 3-FLOOR AIRCRAFT MAP -->
+    <section id="tab-map" class="tab-panel active">
+      <div class="filter-bar">
+        <div class="filter-pills">
+          <button class="pill active" onclick="filterFloor('all', this)">Tất cả 3 Tầng</button>
+          <button class="pill" onclick="filterFloor(1, this)">Tầng 1 (1F)</button>
+          <button class="pill" onclick="filterFloor(2, this)">Tầng 2 (2F)</button>
+          <button class="pill" onclick="filterFloor(3, this)">Tầng 3 (3F)</button>
+        </div>
+        <div class="sync-badge" id="syncStatusBadge">💾 Chế độ Offline (LocalStorage)</div>
+      </div>
+      <div id="floorsContainer"></div>
+    </section>
+
+    <!-- TAB 2: CHECK-IN LEDGER & REVENUE BI -->
+    <section id="tab-ledger" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>📋 Nhật Ký Giao Dịch Check-in / Check-out & Doanh Thu</h2>
+          <div>
+            <button class="btn btn-sm btn-outline" onclick="exportLedgerCSV()">⬇️ Xuất CSV Báo Cáo</button>
+            <button class="btn btn-sm btn-danger" onclick="clearAllDemoData()">🗑️ Reset Toàn Bộ Dữ Liệu</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Thời Gian</th>
+                <th>Thao Tác</th>
+                <th>Mã Giường</th>
+                <th>Tên Khách</th>
+                <th>Kênh Đặt</th>
+                <th>Thanh Toán</th>
+                <th>Thực Thu (TWD)</th>
+                <th>Thẻ Hành Lý</th>
+                <th>Ghi Chú</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 4-MINUTE SHIFT HANDOVER & DROP-BOX SAFE -->
+    <section id="tab-shift" class="tab-panel">
+      <div class="two-col">
+        <div class="card">
+          <h2>💰 Bàn Giao Ca Độc Lập (Drop-Box Safe)</h2>
+          <p class="muted">Quy tắc: Luôn giữ đúng <strong>1.000 TWD</strong> quỹ tiền lẻ tại ngăn kéo. Toàn bộ tiền doanh thu mặt bỏ vào phong bì niêm phong và thả vào két 1 chiều.</p>
+
+          <label>Ca trực / 班別 / Shift:</label>
+          <select id="shiftName">
+            <option value="Ca Sáng / 早班 (07:00-15:00)">Ca Sáng / 早班 (07:00-15:00)</option>
+            <option value="Ca Chiều / 中班 (15:00-23:00)">Ca Chiều / 中班 (15:00-23:00)</option>
+            <option value="Ca Đêm / 夜班 (23:00-07:00)">Ca Đêm / 夜班 (23:00-07:00)</option>
+          </select>
+
+          <label>Tên nhân viên giao ca / 交班員工:</label>
+          <input type="text" id="shiftStaff" placeholder="Nhập tên nhân viên...">
+
+          <label>Quỹ tiền lẻ giữ lại quầy (Cố định 1.000 TWD):</label>
+          <input type="number" id="shiftFloat" value="1000" readonly>
+
+          <label>Tiền phòng thu mặt trong ca (TWD):</label>
+          <input type="number" id="shiftRoomCash" value="0" oninput="calcShiftTotal()">
+
+          <label>Tiền bán nước / dịch vụ thu mặt trong ca (TWD):</label>
+          <input type="number" id="shiftDrinkCash" value="0" oninput="calcShiftTotal()">
+
+          <div class="highlight-box">
+            <span>TỔNG TIỀN NIÊM PHONG THẢ KÉT:</span>
+            <strong id="shiftTotalDisplay">0 TWD</strong>
+          </div>
+
+          <button class="btn btn-success full-width" onclick="submitShiftHandover()">✅ Xác Nhận Niêm Phong & Lưu Biên Bản Ca</button>
+        </div>
+
+        <div class="card">
+          <h2>📜 Lịch Sử Chốt Ca & Niêm Phong Két</h2>
+          <div id="shiftHistoryList" class="history-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: 12:00 PM BLIND AUDIT -->
+    <section id="tab-audit" class="tab-panel">
+      <div class="card">
+        <h2>🚨 Kiểm Toán Mù 12:00 Trưa (Housekeeping Blind Audit)</h2>
+        <p class="muted">Nhân viên buồng phòng đi kiểm tra thực tế các giường có người nằm/hành lý và nhập mã giường vào ô dưới đây (cách nhau bằng dấu phẩy). Hệ thống sẽ đối chiếu chéo với sơ đồ thu tiền để phát hiện giường ngủ không hóa đơn.</p>
+
+        <label>Danh sách mã giường thực tế có khách ngủ (VD: P101-B01, P201-B03, P304-B08):</label>
+        <textarea id="auditActualInput" rows="3" placeholder="Nhập các mã giường thực tế buồng phòng kiểm đếm..."></textarea>
+
+        <button class="btn btn-danger" onclick="runBlindAudit()">🔍 Chạy Đối Soát Chống Gian Lận Ngay</button>
+
+        <div id="auditResultBox" class="audit-result hidden"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: DIGITAL SOP & SMART HOOK -->
+    <section id="tab-sop" class="tab-panel">
+      <div class="two-col">
+        <div class="card">
+          <h2>🔑 Thông Tin Cấp Cho Khách Sau Khi Check-in (Smart Hook)</h2>
+          <p class="muted">Chỉ cung cấp mã cửa và Wi-Fi sau khi khách đã hoàn tất Check-in & nộp ảnh Hộ chiếu/CCCD.</p>
+          <div class="info-box">
+            <p><strong>📶 Wi-Fi SSID:</strong> <span id="sopWifiSsid">ECH_Guest_2026</span></p>
+            <p><strong>🔑 Wi-Fi Password:</strong> <span id="sopWifiPass">ech888888</span></p>
+            <p><strong>🚪 Mã Cửa Đêm (Night PIN):</strong> <span id="sopDoorPin">1284#</span></p>
+            <p><strong>🕛 Giờ Check-out:</strong> Trước 12:00 trưa (Quá giờ tính phụ phí)</p>
+          </div>
+          <button class="btn btn-primary full-width" onclick="copyGuestWelcomeMsg()">📋 Copy Tin Nhắn Chào Mừng 3 Ngôn Ngữ (Gửi WhatsApp/LINE)</button>
+        </div>
+
+        <div class="card">
+          <h2>🛡️ 5 Trụ Cột Chống Thất Thoát Vận Hành</h2>
+          <ol class="sop-list">
+            <li><strong>Định danh 100% kén giường:</strong> Mỗi giường có mã vạch riêng (<code>P101-B01</code> đến <code>P306-D01</code>). Tuyệt đối không xếp khách ngoài hệ thống.</li>
+            <li><strong>Khóa quyền lợi bằng Check-in:</strong> Khách phải hoàn tất đăng ký & lưu ảnh Hộ chiếu lên Drive quản trị (tuân thủ PDPA Đài Loan) mới nhận Pass Wi-Fi & mã cửa.</li>
+            <li><strong>Quỹ tiền lẻ cố định 1.000 TWD:</strong> Không thay đổi qua các ca.</li>
+            <li><strong>Giao ca 4 phút Drop-box:</strong> Tiền mặt thu được bỏ phong bì niêm phong thả két 1 chiều, hai ca không bàn giao tiền trực tiếp.</li>
+            <li><strong>Kiểm toán mù 12:00 trưa:</strong> Đối chiếu số giường thực tế dọn phòng với sơ đồ thu tiền để triệt tiêu bán phòng lậu.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: CHECK-IN / UPDATE BED -->
+  <div id="bedModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modalBedTitle">Mã Giường: P201-B01</h3>
+        <button class="close-btn" onclick="closeBedModal()">✕</button>
+      </div>
+      <p id="modalRoomSub" class="muted"></p>
+
+      <label>Trạng thái / 狀態 / Status:</label>
+      <select id="modalStatus" onchange="toggleModalFields()">
+        <option value="vacant">🟢 Trống / 空床 / Vacant</option>
+        <option value="occupied">🔴 Đang ở / 入住 / Occupied (Check-in)</option>
+        <option value="dirty">🟡 Cần dọn dẹp / 待清潔 / Dirty</option>
+        <option value="maint">🔧 Bảo trì / 維修中 / Maintenance</option>
+      </select>
+
+      <div id="guestFields">
+        <label>Họ tên khách / 住客姓名 / Guest Name:</label>
+        <input type="text" id="modalGuest" placeholder="Nhập đúng tên trên Hộ chiếu...">
+
+        <div class="form-row">
+          <div>
+            <label>Kênh đặt / 預訂管道:</label>
+            <select id="modalChannel">
+              <option value="Booking.com">Booking.com</option>
+              <option value="Trip.com">Trip.com</option>
+              <option value="Agoda">Agoda</option>
+              <option value="Airbnb">Airbnb</option>
+              <option value="Walk-in">Walk-in (Vãng lai)</option>
+            </select>
+          </div>
+          <div>
+            <label>Thanh toán / 付款:</label>
+            <select id="modalPayment">
+              <option value="OTA_Paid">Đã trả App (OTA Paid)</option>
+              <option value="Cash">Thu tiền mặt (Cash)</option>
+              <option value="Card">Quẹt thẻ (Card)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label>Thực thu tại quầy (TWD):</label>
+            <input type="number" id="modalAmount" value="0">
+          </div>
+          <div>
+            <label>Thẻ hành lý (#01-#30):</label>
+            <input type="text" id="modalLuggage" placeholder="VD: #05">
+          </div>
+        </div>
+      </div>
+
+      <label>Ghi chú / 備註 / Note:</label>
+      <input type="text" id="modalNote" placeholder="VD: Đón sân bay T2, Check-out 26/12...">
+
+      <div id="smartHookBanner" class="smart-hook hidden">
+        ✅ <strong>Đã mở khóa quyền lợi khách:</strong> Wi-Fi: <code>ECH_Guest_2026</code> / Pass: <code>ech888888</code> | Mã cửa đêm: <code>1284#</code>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="saveBedModal()">💾 Lưu Cập Nhật</button>
+        <button class="btn btn-outline" onclick="closeBedModal()">Hủy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GOOGLE APPS SCRIPT CLOUD SYNC SETTINGS -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>⚙️ Kết Nối Đồng Bộ Google Sheets (Tùy Chọn)</h3>
+        <button class="close-btn" onclick="closeSettingsModal()">✕</button>
+      </div>
+      <p class="muted">Website hoạt động độc lập ngay trên GitHub Pages. Nếu muốn đồng bộ dữ liệu thời gian thực về file Google Sheets của bạn, hãy dán URL Web App từ Google Apps Script vào đây:</p>
+      <label>Google Apps Script Web App URL:</label>
+      <input type="url" id="gasWebhookUrl" placeholder="https://script.google.com/macros/s/.../exec">
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="saveSettings()">💾 Lưu Cấu Hình</button>
+        <button class="btn btn-outline" onclick="closeSettingsModal()">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

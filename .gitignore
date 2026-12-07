@@ -1,0 +1,6 @@
+apps-script/Config.gs
+.env
+*.secret
+.DS_Store
+Thumbs.db
+__pycache__/
